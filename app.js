@@ -961,33 +961,31 @@
   });
 
   // ==========================================================
-  // BRANCH STOCK TAB
+  // BRANCH STOCK TAB  (back-ordered lines, one location only)
   // ==========================================================
-  var branchSortKey = "value", branchSortAsc = false;
-  var branchDealerMap = null;
   var BRANCH_NAMES = { knr_qty: "KNR (Kannur)", kpba_qty: "KPBA (Kuthuparamba)", tpba_qty: "TPBA (Taliparamba)", bw_qty: "BW (BigWing)", chk_qty: "CHK (Chakkarakkal)" };
+  var branchSortKey = "value", branchSortAsc = false, branchPage = 1, B_PAGE = 100;
+  fillStateSelect(document.getElementById("b-state"));
 
   function branchRows() {
-    if (!branchDealerMap) {
-      branchDealerMap = {};
-      RECORDS.forEach(function (r) {
-        (branchDealerMap[r.part_no] = branchDealerMap[r.part_no] || {})[r.dcode] = 1;
-      });
-    }
     var loc = document.getElementById("b-loc").value;
-    var q = normalizePN(document.getElementById("b-search").value);
+    var st = document.getElementById("b-state").value;
+    var dc = document.getElementById("b-dcode").value.trim().toLowerCase();
+    var dn = document.getElementById("b-dname").value.trim().toLowerCase();
+    var pt = normalizePN(document.getElementById("b-part").value);
+    var ss = document.getElementById("b-status").value;
     var rows = [];
-    STOCK_RECORDS.forEach(function (p) {
-      var qty = parseFloat(p[loc]) || 0;
-      if (qty <= 0) return;
-      if (q && normalizePN(p.part_no).indexOf(q) === -1 && normalizePN(p.part_desc).indexOf(q) === -1) return;
-      var dlp = parseFloat(p.dlp) || 0;
-      rows.push({
-        part_no: p.part_no, part_desc: p.part_desc || "", models: p.models || "", dlp: dlp, qty: qty,
-        value: Math.round(qty * dlp * 100) / 100,
-        dealers: Object.keys(branchDealerMap[p.part_no] || {}).length,
-        rack: loc === "knr_qty" ? rackFor(p.part_no) : ""
-      });
+    RECORDS.forEach(function (r) {
+      var q = parseFloat(r[loc]) || 0;
+      if (q <= 0) return;
+      if (st && r.state !== st) return;
+      if (dc && String(r.dcode).toLowerCase().indexOf(dc) === -1) return;
+      if (dn && String(r.dealer_name).toLowerCase().indexOf(dn) === -1) return;
+      if (ss && normalizeStatus(r.status) !== (ss === "BACKORDER" ? "BACKORDER" : normalizeStatus("UNPROCESS ORDER"))) return;
+      if (pt && normalizePN(r.part_no).indexOf(pt) === -1 && normalizePN(r.part_desc).indexOf(pt) === -1) return;
+      var bo = parseFloat(r.bo_qty) || 0, dlp = parseFloat(r.dlp) || 0;
+      rows.push({ rec: r, state: r.state, dcode: r.dcode, dealer_name: r.dealer_name, part_no: r.part_no, part_desc: r.part_desc,
+        models: r.models || "", bo_qty: bo, dlp: dlp, status: r.status, bqty: q, value: bo * dlp });
     });
     sortArray(rows, branchSortKey, branchSortAsc);
     return rows;
@@ -997,75 +995,106 @@
     var loc = document.getElementById("b-loc").value;
     var rows = branchRows();
     showArrow("#branchTable", branchSortKey, branchSortAsc);
-    var units = 0, val = 0;
-    rows.forEach(function (r) { units += r.qty; val += r.value; });
+    document.getElementById("branchQtyTh").firstChild.nodeValue = loc.replace("_qty", "").toUpperCase() + " Stock";
+    var parts = {}, dealers = {}, val = 0, units = 0;
+    rows.forEach(function (r) { parts[r.part_no] = r.bqty; dealers[r.dcode] = 1; val += r.value; });
+    Object.keys(parts).forEach(function (p) { units += parts[p]; });
     document.getElementById("branchRowCount").textContent =
-      BRANCH_NAMES[loc] + ": " + rows.length.toLocaleString("en-IN") + " parts | " +
-      units.toLocaleString("en-IN") + " units | Value at DLP \u20B9" + fmtMoney(val);
-    document.getElementById("branchRackTh").style.display = loc === "knr_qty" ? "" : "none";
-    document.getElementById("branchBody").innerHTML = rows.map(function (r) {
-      return "<tr>" +
+      BRANCH_NAMES[loc] + ": " + rows.length.toLocaleString("en-IN") + " lines | " +
+      Object.keys(parts).length.toLocaleString("en-IN") + " unique parts (" + units.toLocaleString("en-IN") + " units in stock) | " +
+      Object.keys(dealers).length + " dealers | BO value \u20B9" + fmtMoney(val);
+    var pages = Math.max(1, Math.ceil(rows.length / B_PAGE));
+    if (branchPage > pages) branchPage = pages;
+    var slice = rows.slice((branchPage - 1) * B_PAGE, branchPage * B_PAGE);
+    document.getElementById("bPageInfo").textContent = "Page " + branchPage + " of " + pages;
+    document.getElementById("bPrev").disabled = branchPage <= 1;
+    document.getElementById("bNext").disabled = branchPage >= pages;
+    document.getElementById("branchBody").innerHTML = slice.map(function (x) {
+      var r = x.rec;
+      var dealerLine = esc(r.dealer_name) +
+        (r.contact_name ? '<br><span style="color:#888;font-weight:normal;">' + esc(r.contact_name) +
+          (r.contact ? " \u00b7 " + esc(r.contact) : "") + '</span>' : "");
+      return '<tr>' +
+        '<td>' + esc(r.state) + '</td>' +
+        '<td>' + esc(r.dcode) + '</td>' +
+        '<td>' + dealerLine + '</td>' +
         '<td class="pn">' + esc(r.part_no) + '</td>' +
         '<td>' + esc(r.part_desc) + '</td>' +
         '<td>' + esc(r.models) + '</td>' +
+        '<td class="num">' + esc(r.bo_qty) + '</td>' +
         '<td class="num">' + fmtMoney(r.dlp) + '</td>' +
-        '<td class="num">' + r.qty + '</td>' +
-        '<td class="num">' + fmtMoney(r.value) + '</td>' +
-        '<td class="num">' + r.dealers + '</td>' +
-        (loc === "knr_qty" ? '<td>' + esc(r.rack || "") + '</td>' : "") +
-        "</tr>";
+        '<td>' + statusBadge(r.status) + '</td>' +
+        '<td class="stock-cell">' + stockCell(x.bqty, loc === "knr_qty", r.part_no) + '</td>' +
+        '</tr>';
     }).join("");
+    if (!slice.length) document.getElementById("branchBody").innerHTML = '<tr><td colspan="10" style="text-align:center;color:#888;padding:20px;">No lines match - nothing at this branch for the current filters.</td></tr>';
   }
-
-  document.getElementById("b-loc").addEventListener("change", renderBranch);
-  document.getElementById("b-search").addEventListener("input", renderBranch);
+  function resetBranchPage() { branchPage = 1; renderBranch(); }
+  ["b-loc", "b-state", "b-status"].forEach(function (id) { document.getElementById(id).addEventListener("change", resetBranchPage); });
+  ["b-dcode", "b-dname", "b-part"].forEach(function (id) { document.getElementById(id).addEventListener("input", resetBranchPage); });
+  document.getElementById("bPrev").addEventListener("click", function () { branchPage--; renderBranch(); });
+  document.getElementById("bNext").addEventListener("click", function () { branchPage++; renderBranch(); });
   document.querySelectorAll('#branchTable thead th[data-key]').forEach(function (th) {
     th.addEventListener("click", function () {
       var key = th.dataset.key;
-      branchSortAsc = (branchSortKey === key) ? !branchSortAsc : (key === "part_no" || key === "part_desc" || key === "models");
-      branchSortKey = key;
+      var textKeys = { state: 1, dcode: 1, dealer_name: 1, part_no: 1, part_desc: 1, models: 1, status: 1 };
+      branchSortAsc = (branchSortKey === key) ? !branchSortAsc : !!textKeys[key];
+      branchSortKey = key; branchPage = 1;
       renderBranch();
     });
   });
 
-  function branchExportRows() {
-    var loc = document.getElementById("b-loc").value;
-    return { loc: loc, rows: branchRows() };
+  function branchFilterText() {
+    var out = [], v;
+    if ((v = document.getElementById("b-state").value)) out.push("State: " + v);
+    if ((v = document.getElementById("b-dcode").value.trim())) out.push("Dealer code: " + v);
+    if ((v = document.getElementById("b-dname").value.trim())) out.push("Dealer: " + v);
+    if ((v = document.getElementById("b-part").value.trim())) out.push("Part: " + v);
+    var s = document.getElementById("b-status"); if (s.value) out.push("Status: " + s.options[s.selectedIndex].text);
+    return out.length ? out.join(" | ") : "none";
   }
+  function branchTag() { return document.getElementById("b-loc").value.replace("_qty", "").toUpperCase(); }
+
   function doBranchExcel() {
-    var b = branchExportRows();
-    if (!b.rows.length) { alert("Nothing to export - no parts at this branch match the search."); return Promise.resolve(); }
+    var loc = document.getElementById("b-loc").value, rows = branchRows();
+    if (!rows.length) { alert("Nothing to export - no lines match."); return Promise.resolve(); }
     return ensureXLSX().then(function () {
-      var isK = b.loc === "knr_qty";
-      var rows = b.rows.map(function (r) {
-        var o = { "Part No": r.part_no, "Description": r.part_desc, "Model": r.models, "DLP (Rs.)": r.dlp,
-          "Qty": r.qty, "Value (Rs.)": r.value, "Dealers Requesting": r.dealers };
-        if (isK) o["Rack / Box"] = r.rack;
+      var tag = branchTag(), isK = loc === "knr_qty";
+      var out = rows.map(function (x) {
+        var r = x.rec, o = {
+          "State": r.state, "Dealer Code": r.dcode, "Dealer": r.dealer_name, "Contact": r.contact_name || "", "Phone": r.contact || "",
+          "Part No": r.part_no, "Description": r.part_desc, "Model": r.models,
+          "BO Qty": x.bo_qty, "DLP (Rs.)": x.dlp, "BO Value (Rs.)": Math.round(x.value * 100) / 100,
+          "Status": statusLabel(r.status)
+        };
+        o[tag + " Stock"] = x.bqty;
+        if (isK) o["KNR Rack / Box"] = knrRack(x.bqty, r.part_no);
         return o;
       });
-      var ws = XLSX.utils.json_to_sheet(rows);
-      ws["!cols"] = [16, 32, 16, 11, 7, 12, 10, 36].slice(0, isK ? 8 : 7).map(function (w) { return { wch: w }; });
+      var ws = XLSX.utils.json_to_sheet(out);
+      ws["!cols"] = [7, 12, 28, 16, 14, 16, 30, 16, 8, 11, 14, 14, 10, 36].slice(0, isK ? 14 : 13).map(function (w) { return { wch: w }; });
       var wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, b.loc.replace("_qty", "").toUpperCase() + " Stock");
-      XLSX.writeFile(wb, "Branch_Stock_" + b.loc.replace("_qty", "").toUpperCase() + "_" + todayStr() + ".xlsx");
+      XLSX.utils.book_append_sheet(wb, ws, tag + " Backorders");
+      XLSX.writeFile(wb, "BO_at_" + tag + "_" + todayStr() + ".xlsx");
     });
   }
   function doBranchPdf() {
-    var b = branchExportRows();
-    if (!b.rows.length) { alert("Nothing to export - no parts at this branch match the search."); return Promise.resolve(); }
+    var loc = document.getElementById("b-loc").value, rows = branchRows();
+    if (!rows.length) { alert("Nothing to export - no lines match."); return Promise.resolve(); }
+    if (rows.length > 4000 && !confirm("This PDF will contain " + rows.length.toLocaleString("en-IN") + " rows and may take a while. Continue?")) return Promise.resolve();
     return ensurePDF().then(function () {
-      var isK = b.loc === "knr_qty", units = 0, val = 0;
-      b.rows.forEach(function (r) { units += r.qty; val += r.value; });
-      var s = document.getElementById("b-search").value.trim();
-      var pdf = newPdf("landscape", "Branch Stock - " + BRANCH_NAMES[b.loc],
-        b.rows.length + " parts | " + units + " units | Value at DLP Rs. " + fmtMoney(val) + (s ? " | Search: " + s : ""));
-      var head = [["Part No.", "Description", "Model", "DLP (Rs.)", "Qty", "Value (Rs.)", "Dealers"].concat(isK ? ["Rack / Box"] : [])];
-      var body = b.rows.map(function (r) {
-        return [r.part_no, r.part_desc, r.models, fmtMoney(r.dlp), r.qty, fmtMoney(r.value), r.dealers].concat(isK ? [r.rack || ""] : []);
+      var tag = branchTag(), isK = loc === "knr_qty";
+      var pdf = newPdf("landscape", "Backorders matched to " + BRANCH_NAMES[loc] + " stock",
+        rows.length + " lines | Filters: " + branchFilterText());
+      var head = [["State", "D.Code", "Dealer", "Part No.", "Description", "BO Qty", "DLP (Rs.)", "Status", tag + " Stock"].concat(isK ? ["KNR Rack / Box"] : [])];
+      var body = rows.map(function (x) {
+        var r = x.rec;
+        return [r.state, r.dcode, r.dealer_name, r.part_no, r.part_desc, x.bo_qty, fmtMoney(x.dlp), statusLabel(r.status), x.bqty]
+          .concat(isK ? [knrRack(x.bqty, r.part_no) || ""] : []);
       });
-      var cs = { 0: { cellWidth: 32 }, 1: { cellWidth: 70 }, 2: { cellWidth: 34 }, 3: { cellWidth: 20, halign: "right" },
-        4: { cellWidth: 12, halign: "center" }, 5: { cellWidth: 24, halign: "right" }, 6: { cellWidth: 16, halign: "center" } };
-      if (isK) cs[7] = { cellWidth: 60 };
+      var cs = { 0: { cellWidth: 10 }, 1: { cellWidth: 20 }, 2: { cellWidth: 44 }, 3: { cellWidth: 28 }, 4: { cellWidth: 52 },
+        5: { cellWidth: 14, halign: "center" }, 6: { cellWidth: 18, halign: "right" }, 7: { cellWidth: 24 }, 8: { cellWidth: 16, halign: "center" } };
+      if (isK) cs[9] = { cellWidth: 50 };
       pdf.doc.autoTable({
         head: head, body: body, startY: pdf.startY, margin: { left: 10, right: 10, bottom: 12 },
         styles: { fontSize: 7, cellPadding: 1.2, overflow: "linebreak" },
@@ -1073,7 +1102,7 @@
         alternateRowStyles: { fillColor: [247, 249, 251] }, columnStyles: cs
       });
       addPageNumbers(pdf.doc);
-      pdf.doc.save("Branch_Stock_" + b.loc.replace("_qty", "").toUpperCase() + "_" + todayStr() + ".pdf");
+      pdf.doc.save("BO_at_" + tag + "_" + todayStr() + ".pdf");
     });
   }
   document.getElementById("bsXlsBtn").addEventListener("click", function () { runExport(this, doBranchExcel); });
