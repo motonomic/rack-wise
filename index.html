@@ -238,6 +238,7 @@
   <button class="tab-btn active" data-tab="matches">Matches</button>
   <button class="tab-btn" data-tab="dealers">Dealers</button>
   <button class="tab-btn" data-tab="parts">Parts</button>
+  <button class="tab-btn" data-tab="branch">Branch Stock</button>
 </nav>
 
 <main>
@@ -400,6 +401,49 @@
   </div>
 </div>
 
+<!-- ===================== BRANCH STOCK TAB ===================== -->
+<div class="panel" id="panel-branch">
+  <div class="filters">
+    <div class="field">
+      <label>Branch / Location</label>
+      <select id="b-loc">
+        <option value="knr_qty">KNR - Kannur</option>
+        <option value="kpba_qty">KPBA - Kuthuparamba</option>
+        <option value="tpba_qty">TPBA - Taliparamba</option>
+        <option value="bw_qty">BW - BigWing</option>
+        <option value="chk_qty">CHK - Chakkarakkal</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Search Part</label>
+      <input type="text" id="b-search" placeholder="Part number or description">
+    </div>
+  </div>
+  <div class="toolbar">
+    <span class="rowcount" id="branchRowCount"></span>
+    <button class="btn" id="bsPdfBtn">&#8595; PDF</button>
+    <button class="btn" id="bsXlsBtn">&#8595; Excel</button>
+  </div>
+  <div class="table-wrap">
+    <table class="summary-table" id="branchTable">
+      <thead>
+        <tr>
+          <th data-key="part_no">Part No.<span class="arrow"></span></th>
+          <th data-key="part_desc">Description<span class="arrow"></span></th>
+          <th data-key="models">Model<span class="arrow"></span></th>
+          <th data-key="dlp">DLP (&#8377;)<span class="arrow"></span></th>
+          <th data-key="qty">Qty<span class="arrow"></span></th>
+          <th data-key="value">Value (&#8377;)<span class="arrow"></span></th>
+          <th data-key="dealers">Dealers Requesting<span class="arrow"></span></th>
+          <th id="branchRackTh">Rack / Box</th>
+        </tr>
+      </thead>
+      <tbody id="branchBody"></tbody>
+    </table>
+  </div>
+  <footer>Lists unique parts held at the selected branch (quantities from the latest stock upload). Rack / Box is shown for KNR only. Parts with no dealer backorder or order may not appear, as this list is built from the data file.</footer>
+</div>
+
 </main>
 
 <!-- Part Details Modal -->
@@ -419,6 +463,6 @@
 <!-- Data files: linked, not embedded -->
 <script src="data.js"></script>
 <script src="rack_lookup.js"></script>
-<script src="app.js?v=6"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

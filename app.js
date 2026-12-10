@@ -144,6 +144,7 @@
       document.getElementById("panel-" + btn.dataset.tab).classList.add("active");
       if (btn.dataset.tab === "dealers") renderDealers();
       if (btn.dataset.tab === "parts") renderParts();
+      if (btn.dataset.tab === "branch") renderBranch();
     });
   });
 
@@ -958,6 +959,125 @@
       renderParts();
     });
   });
+
+  // ==========================================================
+  // BRANCH STOCK TAB
+  // ==========================================================
+  var branchSortKey = "value", branchSortAsc = false;
+  var branchDealerMap = null;
+  var BRANCH_NAMES = { knr_qty: "KNR (Kannur)", kpba_qty: "KPBA (Kuthuparamba)", tpba_qty: "TPBA (Taliparamba)", bw_qty: "BW (BigWing)", chk_qty: "CHK (Chakkarakkal)" };
+
+  function branchRows() {
+    if (!branchDealerMap) {
+      branchDealerMap = {};
+      RECORDS.forEach(function (r) {
+        (branchDealerMap[r.part_no] = branchDealerMap[r.part_no] || {})[r.dcode] = 1;
+      });
+    }
+    var loc = document.getElementById("b-loc").value;
+    var q = normalizePN(document.getElementById("b-search").value);
+    var rows = [];
+    STOCK_RECORDS.forEach(function (p) {
+      var qty = parseFloat(p[loc]) || 0;
+      if (qty <= 0) return;
+      if (q && normalizePN(p.part_no).indexOf(q) === -1 && normalizePN(p.part_desc).indexOf(q) === -1) return;
+      var dlp = parseFloat(p.dlp) || 0;
+      rows.push({
+        part_no: p.part_no, part_desc: p.part_desc || "", models: p.models || "", dlp: dlp, qty: qty,
+        value: Math.round(qty * dlp * 100) / 100,
+        dealers: Object.keys(branchDealerMap[p.part_no] || {}).length,
+        rack: loc === "knr_qty" ? rackFor(p.part_no) : ""
+      });
+    });
+    sortArray(rows, branchSortKey, branchSortAsc);
+    return rows;
+  }
+
+  function renderBranch() {
+    var loc = document.getElementById("b-loc").value;
+    var rows = branchRows();
+    showArrow("#branchTable", branchSortKey, branchSortAsc);
+    var units = 0, val = 0;
+    rows.forEach(function (r) { units += r.qty; val += r.value; });
+    document.getElementById("branchRowCount").textContent =
+      BRANCH_NAMES[loc] + ": " + rows.length.toLocaleString("en-IN") + " parts | " +
+      units.toLocaleString("en-IN") + " units | Value at DLP \u20B9" + fmtMoney(val);
+    document.getElementById("branchRackTh").style.display = loc === "knr_qty" ? "" : "none";
+    document.getElementById("branchBody").innerHTML = rows.map(function (r) {
+      return "<tr>" +
+        '<td class="pn">' + esc(r.part_no) + '</td>' +
+        '<td>' + esc(r.part_desc) + '</td>' +
+        '<td>' + esc(r.models) + '</td>' +
+        '<td class="num">' + fmtMoney(r.dlp) + '</td>' +
+        '<td class="num">' + r.qty + '</td>' +
+        '<td class="num">' + fmtMoney(r.value) + '</td>' +
+        '<td class="num">' + r.dealers + '</td>' +
+        (loc === "knr_qty" ? '<td>' + esc(r.rack || "") + '</td>' : "") +
+        "</tr>";
+    }).join("");
+  }
+
+  document.getElementById("b-loc").addEventListener("change", renderBranch);
+  document.getElementById("b-search").addEventListener("input", renderBranch);
+  document.querySelectorAll('#branchTable thead th[data-key]').forEach(function (th) {
+    th.addEventListener("click", function () {
+      var key = th.dataset.key;
+      branchSortAsc = (branchSortKey === key) ? !branchSortAsc : (key === "part_no" || key === "part_desc" || key === "models");
+      branchSortKey = key;
+      renderBranch();
+    });
+  });
+
+  function branchExportRows() {
+    var loc = document.getElementById("b-loc").value;
+    return { loc: loc, rows: branchRows() };
+  }
+  function doBranchExcel() {
+    var b = branchExportRows();
+    if (!b.rows.length) { alert("Nothing to export - no parts at this branch match the search."); return Promise.resolve(); }
+    return ensureXLSX().then(function () {
+      var isK = b.loc === "knr_qty";
+      var rows = b.rows.map(function (r) {
+        var o = { "Part No": r.part_no, "Description": r.part_desc, "Model": r.models, "DLP (Rs.)": r.dlp,
+          "Qty": r.qty, "Value (Rs.)": r.value, "Dealers Requesting": r.dealers };
+        if (isK) o["Rack / Box"] = r.rack;
+        return o;
+      });
+      var ws = XLSX.utils.json_to_sheet(rows);
+      ws["!cols"] = [16, 32, 16, 11, 7, 12, 10, 36].slice(0, isK ? 8 : 7).map(function (w) { return { wch: w }; });
+      var wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, b.loc.replace("_qty", "").toUpperCase() + " Stock");
+      XLSX.writeFile(wb, "Branch_Stock_" + b.loc.replace("_qty", "").toUpperCase() + "_" + todayStr() + ".xlsx");
+    });
+  }
+  function doBranchPdf() {
+    var b = branchExportRows();
+    if (!b.rows.length) { alert("Nothing to export - no parts at this branch match the search."); return Promise.resolve(); }
+    return ensurePDF().then(function () {
+      var isK = b.loc === "knr_qty", units = 0, val = 0;
+      b.rows.forEach(function (r) { units += r.qty; val += r.value; });
+      var s = document.getElementById("b-search").value.trim();
+      var pdf = newPdf("landscape", "Branch Stock - " + BRANCH_NAMES[b.loc],
+        b.rows.length + " parts | " + units + " units | Value at DLP Rs. " + fmtMoney(val) + (s ? " | Search: " + s : ""));
+      var head = [["Part No.", "Description", "Model", "DLP (Rs.)", "Qty", "Value (Rs.)", "Dealers"].concat(isK ? ["Rack / Box"] : [])];
+      var body = b.rows.map(function (r) {
+        return [r.part_no, r.part_desc, r.models, fmtMoney(r.dlp), r.qty, fmtMoney(r.value), r.dealers].concat(isK ? [r.rack || ""] : []);
+      });
+      var cs = { 0: { cellWidth: 32 }, 1: { cellWidth: 70 }, 2: { cellWidth: 34 }, 3: { cellWidth: 20, halign: "right" },
+        4: { cellWidth: 12, halign: "center" }, 5: { cellWidth: 24, halign: "right" }, 6: { cellWidth: 16, halign: "center" } };
+      if (isK) cs[7] = { cellWidth: 60 };
+      pdf.doc.autoTable({
+        head: head, body: body, startY: pdf.startY, margin: { left: 10, right: 10, bottom: 12 },
+        styles: { fontSize: 7, cellPadding: 1.2, overflow: "linebreak" },
+        headStyles: { fillColor: [31, 78, 120], textColor: 255 },
+        alternateRowStyles: { fillColor: [247, 249, 251] }, columnStyles: cs
+      });
+      addPageNumbers(pdf.doc);
+      pdf.doc.save("Branch_Stock_" + b.loc.replace("_qty", "").toUpperCase() + "_" + todayStr() + ".pdf");
+    });
+  }
+  document.getElementById("bsXlsBtn").addEventListener("click", function () { runExport(this, doBranchExcel); });
+  document.getElementById("bsPdfBtn").addEventListener("click", function () { runExport(this, doBranchPdf); });
 
   // ---------- initial render ----------
   applyFilters();
