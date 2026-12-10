@@ -35,6 +35,7 @@
       knr_qty: r[IDX.knr_qty],
       kpba_qty: r[IDX.kpba_qty],
       tpba_qty: r[IDX.tpba_qty],
+      bw_qty: IDX.bw_qty === undefined ? 0 : (r[IDX.bw_qty] || 0),
       total_stock: r[IDX.total_stock]
     };
   });
@@ -57,6 +58,7 @@
         knr_qty: r.knr_qty,
         kpba_qty: r.kpba_qty,
         tpba_qty: r.tpba_qty,
+        bw_qty: r.bw_qty,
         total_stock: r.total_stock
       });
     });
@@ -93,7 +95,7 @@
   // Columns that hold numbers. Everything else sorts as text. (Deciding per column,
   // not per value, avoids parseFloat turning part no. "08310K0ZA00" into 8310.)
   var NUMERIC_KEYS = {
-    bo_qty: 1, dlp: 1, chk_qty: 1, knr_qty: 1, kpba_qty: 1, tpba_qty: 1, total_stock: 1,
+    bo_qty: 1, dlp: 1, chk_qty: 1, knr_qty: 1, kpba_qty: 1, tpba_qty: 1, bw_qty: 1, total_stock: 1,
     lines: 1, qty: 1, value: 1, dealers: 1
   };
   function sortArray(arr, key, asc) {
@@ -129,7 +131,7 @@
 
   // ---------- Header info ----------
   document.getElementById("branchLine").textContent =
-    "Branches: CHK (Chakkarakkal) \u2022 KNR (Kannur) \u2022 KPBA (Kuthuparamba) \u2022 TPBA (Taliparamba) \u2022 Generated " +
+    "Branches: CHK (Chakkarakkal) \u2022 KNR (Kannur) \u2022 KPBA (Kuthuparamba) \u2022 TPBA (Taliparamba) \u2022 BW (BigWing) \u2022 Generated " +
     (RAW.generated || "") + " \u2022 BO date " + (RAW.bo_date || "") + " \u2022 Stock as of " + (RAW.stock_date || "");
 
   // ---------- Tabs ----------
@@ -354,6 +356,7 @@
         '<td class="stock-cell">' + stockCell(p.knr_qty, true, p.part_no) + '</td>' +
         '<td class="stock-cell">' + stockCell(p.kpba_qty, false, p.part_no) + '</td>' +
         '<td class="stock-cell">' + stockCell(p.tpba_qty, false, p.part_no) + '</td>' +
+        '<td class="stock-cell">' + stockCell(p.bw_qty, false, p.part_no) + '</td>' +
         '<td class="num">' + esc(p.total_stock) + '</td>' +
         '</tr>'
       );
@@ -407,6 +410,7 @@
         '<td class="stock-cell">' + stockCell(r.knr_qty, true, r.part_no) + '</td>' +
         '<td class="stock-cell">' + stockCell(r.kpba_qty, false, r.part_no) + '</td>' +
         '<td class="stock-cell">' + stockCell(r.tpba_qty, false, r.part_no) + '</td>' +
+        '<td class="stock-cell">' + stockCell(r.bw_qty, false, r.part_no) + '</td>' +
         '<td class="num">' + esc(r.total_stock) + '</td>' +
         '</tr>'
       );
@@ -630,11 +634,11 @@
   function buildBoPdf(scope) {
     var pdf = newPdf("landscape", "BO / PO Stock Match Report",
       "Scope: " + scope.label + "   |   Filters: " + filterSummary());
-    var head = [["State", "D.Code", "Dealer", "Contact", "Part No.", "Description", "BO Qty", "DLP (Rs.)", "Status", "CHK", "KNR", "KNR Rack / Box", "KPBA", "TPBA", "Total"]];
+    var head = [["State", "D.Code", "Dealer", "Contact", "Part No.", "Description", "BO Qty", "DLP (Rs.)", "Status", "CHK", "KNR", "KNR Rack / Box", "KPBA", "TPBA", "BW", "Total"]];
     var body = scope.records.map(function (r) {
       return [r.state, r.dcode, r.dealer_name, ((r.contact_name || "") + (r.contact ? " " + r.contact : "")).trim(),
         r.part_no, r.part_desc || "", r.bo_qty, fmtMoney(r.dlp), statusLabel(r.status),
-        r.chk_qty, r.knr_qty, knrRack(r.knr_qty, r.part_no), r.kpba_qty, r.tpba_qty, r.total_stock];
+        r.chk_qty, r.knr_qty, knrRack(r.knr_qty, r.part_no), r.kpba_qty, r.tpba_qty, r.bw_qty, r.total_stock];
     });
     var c = { halign: "center" };
     pdf.doc.autoTable({
@@ -658,10 +662,10 @@
   function buildStockPdf(scope) {
     var pdf = newPdf("landscape", "Our Stock Holdings",
       "Scope: " + scope.label + "   |   Filters: " + filterSummary());
-    var head = [["Part No.", "Description", "Model", "DLP (Rs.)", "CHK", "KNR", "KNR Rack / Box", "KPBA", "TPBA", "Total"]];
+    var head = [["Part No.", "Description", "Model", "DLP (Rs.)", "CHK", "KNR", "KNR Rack / Box", "KPBA", "TPBA", "BW", "Total"]];
     var body = scope.records.map(function (p) {
       return [p.part_no, p.part_desc || "", p.models || "", fmtMoney(p.dlp), p.chk_qty, p.knr_qty,
-        knrRack(p.knr_qty, p.part_no), p.kpba_qty, p.tpba_qty, p.total_stock];
+        knrRack(p.knr_qty, p.part_no), p.kpba_qty, p.tpba_qty, p.bw_qty, p.total_stock];
     });
     var c = { halign: "center" };
     pdf.doc.autoTable({
@@ -705,7 +709,7 @@
           return {
             "Part No": p.part_no, "Description": p.part_desc, "Model": p.models, "DLP (Rs.)": p.dlp,
             "CHK": p.chk_qty, "KNR": p.knr_qty, "KNR Rack / Box": knrRack(p.knr_qty, p.part_no),
-            "KPBA": p.kpba_qty, "TPBA": p.tpba_qty, "Total Stock": p.total_stock
+            "KPBA": p.kpba_qty, "TPBA": p.tpba_qty, "BW": p.bw_qty, "Total Stock": p.total_stock
           };
         });
         widths = [16, 30, 16, 11, 8, 8, 36, 8, 8, 10];
@@ -720,7 +724,7 @@
             "BO Qty": bo, "DLP (Rs.)": dlp, "BO Value (Rs.)": Math.round(bo * dlp * 100) / 100,
             "Status": statusLabel(r.status),
             "CHK": r.chk_qty, "KNR": r.knr_qty, "KNR Rack / Box": knrRack(r.knr_qty, r.part_no),
-            "KPBA": r.kpba_qty, "TPBA": r.tpba_qty, "Total Stock": r.total_stock
+            "KPBA": r.kpba_qty, "TPBA": r.tpba_qty, "BW": r.bw_qty, "Total Stock": r.total_stock
           };
         });
         widths = [7, 12, 28, 16, 14, 16, 30, 16, 8, 11, 14, 14, 7, 7, 36, 7, 7, 10];
@@ -759,7 +763,7 @@
       lines.push(
         "\u2022 " + r.part_no + " (" + r.part_desc + ") - " + r.dealer_name +
         " [" + r.state + "] BO:" + r.bo_qty + " KNR:" + r.knr_qty +
-        " TPBA:" + r.tpba_qty + " KPBA:" + r.kpba_qty + " CHK:" + r.chk_qty
+        " TPBA:" + r.tpba_qty + " KPBA:" + r.kpba_qty + " CHK:" + r.chk_qty + " BW:" + r.bw_qty
       );
     });
     if (records.length > 25) lines.push("...and " + (records.length - 25) + " more");
@@ -782,7 +786,7 @@
       ["Status", statusLabel(r.status) === "Backorder" ? "Backorder" : "Unprocessed Order"],
       ["BO Qty", r.bo_qty], ["DLP (Rs.)", fmtMoney(r.dlp)],
       ["CHK Stock", r.chk_qty], ["KNR Stock", r.knr_qty + (loc ? " - " + loc : "")],
-      ["KPBA Stock", r.kpba_qty], ["TPBA Stock", r.tpba_qty], ["Total Stock", r.total_stock]
+      ["KPBA Stock", r.kpba_qty], ["TPBA Stock", r.tpba_qty], ["BW Stock", r.bw_qty], ["Total Stock", r.total_stock]
     ];
   }
   function openModal(id) {
@@ -901,7 +905,7 @@
       if (!map[key]) {
         map[key] = {
           part_no: r.part_no, part_desc: r.part_desc, dealers: new Set(),
-          bo_qty: 0, chk_qty: r.chk_qty, knr_qty: r.knr_qty, kpba_qty: r.kpba_qty, tpba_qty: r.tpba_qty
+          bo_qty: 0, chk_qty: r.chk_qty, knr_qty: r.knr_qty, kpba_qty: r.kpba_qty, tpba_qty: r.tpba_qty, bw_qty: r.bw_qty
         };
       }
       map[key].dealers.add(r.dcode);
@@ -910,7 +914,7 @@
     return Object.values(map).map(function (p) {
       return {
         part_no: p.part_no, part_desc: p.part_desc, dealers: p.dealers.size,
-        bo_qty: p.bo_qty, chk_qty: p.chk_qty, knr_qty: p.knr_qty, kpba_qty: p.kpba_qty, tpba_qty: p.tpba_qty
+        bo_qty: p.bo_qty, chk_qty: p.chk_qty, knr_qty: p.knr_qty, kpba_qty: p.kpba_qty, tpba_qty: p.tpba_qty, bw_qty: p.bw_qty
       };
     });
   }
@@ -940,6 +944,7 @@
         '<td class="stock-cell">' + stockCell(p.knr_qty, true, p.part_no) + '</td>' +
         '<td class="num">' + esc(p.kpba_qty) + '</td>' +
         '<td class="num">' + esc(p.tpba_qty) + '</td>' +
+        '<td class="num">' + esc(p.bw_qty) + '</td>' +
         "</tr>";
     }).join("");
   }

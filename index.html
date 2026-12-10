@@ -231,7 +231,7 @@
 
 <header class="topbar">
   <h1>BO / PO Stock Match Report — South Region</h1>
-  <div class="branches" id="branchLine">Branches: CHK (Chakkarakkal) • KNR (Kannur) • KPBA (Kuthuparamba) • TPBA (Taliparamba)</div>
+  <div class="branches" id="branchLine">Branches: CHK (Chakkarakkal) • KNR (Kannur) • KPBA (Kuthuparamba) • TPBA (Taliparamba) • BW (BigWing)</div>
 </header>
 
 <nav class="tabs">
@@ -279,6 +279,7 @@
         <option value="knr_qty">KNR</option>
         <option value="kpba_qty">KPBA</option>
         <option value="tpba_qty">TPBA</option>
+        <option value="bw_qty">BW</option>
       </select>
     </div>
     <div class="field">
@@ -320,6 +321,7 @@
           <th data-key="knr_qty">KNR<span class="arrow"></span></th>
           <th data-key="kpba_qty">KPBA<span class="arrow"></span></th>
           <th data-key="tpba_qty">TPBA<span class="arrow"></span></th>
+          <th data-key="bw_qty">BW<span class="arrow"></span></th>
           <th data-key="total_stock">TOTAL<span class="arrow"></span></th>
         </tr>
       </thead>
@@ -335,7 +337,7 @@
     <button class="btn small" id="nextPage">Next &rarr;</button>
   </div>
 
-  <footer>A highlighted tag under KNR shows the rack/box location (from the rack-wise inventory list) for parts that have stock at KNR. CHK, KPBA and TPBA quantities are shown as reported, without location tagging. PDF / Excel export covers the ticked rows; if nothing is ticked it covers every row matching the current filters.</footer>
+  <footer>A highlighted tag under KNR shows the rack/box location (from the rack-wise inventory list) for parts that have stock at KNR. CHK, KPBA, TPBA and BW quantities are shown as reported, without location tagging. PDF / Excel export covers the ticked rows; if nothing is ticked it covers every row matching the current filters.</footer>
 </div>
 
 <!-- ===================== DEALERS TAB ===================== -->
@@ -390,6 +392,7 @@
           <th data-key="knr_qty">KNR<span class="arrow"></span></th>
           <th data-key="kpba_qty">KPBA<span class="arrow"></span></th>
           <th data-key="tpba_qty">TPBA<span class="arrow"></span></th>
+          <th data-key="bw_qty">BW<span class="arrow"></span></th>
         </tr>
       </thead>
       <tbody id="partBody"></tbody>
@@ -416,6 +419,6 @@
 <!-- Data files: linked, not embedded -->
 <script src="data.js"></script>
 <script src="rack_lookup.js"></script>
-<script src="app.js?v=5"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>
